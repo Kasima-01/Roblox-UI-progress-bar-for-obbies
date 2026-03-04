@@ -1,0 +1,85 @@
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+
+local progressGui = script.Parent
+local progressBarBackground = progressGui:WaitForChild("ProgressBarBackground")
+local progressBarFill = progressBarBackground:WaitForChild("ProgressBarFill")
+local avatarIcon = progressBarBackground:WaitForChild("AvatarIcon")
+
+local CHECKPOINTS_FOLDER = workspace:WaitForChild("Checkpoints")
+local checkpointList = {}
+for _, checkpoint in pairs(CHECKPOINTS_FOLDER:GetChildren()) do
+    if checkpoint:IsA("BasePart") then
+        table.insert(checkpointList, checkpoint)
+    end
+end
+
+table.sort(checkpointList, function(a, b)
+    local aNum = tonumber(a.Name)
+    local bNum = tonumber(b.Name)
+    if aNum and bNum then
+        return aNum < bNum
+    end
+    return a.Name < b.Name
+end)
+
+local totalCheckpoints = #checkpointList
+local currentCheckpoint = 0 -- Current highest checkpoint reached
+local lastTouchTime = {} -- Debounce per checkpoint
+
+print("Total checkpoints found: " .. totalCheckpoints)
+for i, cp in pairs(checkpointList) do
+    print("Checkpoint " .. i .. ": " .. cp.Name)
+end
+
+avatarIcon.Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=420&h=420"
+
+local function updateProgressBar()
+    local percentage = (currentCheckpoint / totalCheckpoints)
+    
+    progressBarFill:TweenSize(
+        UDim2.new(percentage, 0, 1, 0),
+        Enum.EasingDirection.Out,
+        Enum.EasingStyle.Quad,
+        0.5,
+        true
+    )
+    
+    avatarIcon:TweenPosition(
+        UDim2.new(percentage, -12, -0.5, 0),
+        Enum.EasingDirection.Out,
+        Enum.EasingStyle.Quad,
+        0.5,
+        true
+    )
+end
+
+for index, checkpoint in pairs(checkpointList) do
+    lastTouchTime[checkpoint] = 0
+    
+    checkpoint.Touched:Connect(function(hit)
+        local humanoid = hit.Parent:FindFirstChild("Humanoid")
+        local currentTime = tick()
+        
+        if humanoid and hit.Parent:FindFirstChild("HumanoidRootPart") then
+            if hit.Parent == character and (currentTime - lastTouchTime[checkpoint]) > 0.5 then
+                lastTouchTime[checkpoint] = currentTime
+                
+                print("Touched checkpoint: " .. checkpoint.Name .. " (Index: " .. index .. ")")
+                
+                -- Update to the highest checkpoint reached
+                if index > currentCheckpoint then
+                    currentCheckpoint = index
+                    updateProgressBar()
+                    print("Progress updated! Current: " .. currentCheckpoint .. "/" .. totalCheckpoints)
+                end
+            end
+        end
+    end)
+end
+
+-- Handle respawn (update character reference only)
+player.CharacterAdded:Connect(function(newCharacter)
+    character = newCharacter
+end)
